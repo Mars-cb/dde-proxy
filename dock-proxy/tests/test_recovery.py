@@ -14,9 +14,9 @@ class Unix(socketserver.StreamRequestHandler):
  count=0
  def handle(self):
   cmd=json.loads(self.rfile.readline())
-  if cmd.get('action')=='proxy':reply={'message':'测试代理已启用'}
+  if cmd.get('action')=='start':reply={'running':True,'message':'测试代理已启用'}
   else:
-   Unix.count+=1;reply={'error':'backend simulated'} if Unix.count==1 else {'proxy':{'mode':'none'}}
+   Unix.count+=1;reply={'error':'backend simulated'} if Unix.count==1 else {'running':False}
   self.wfile.write(json.dumps(reply).encode()+b'\n')
 with tempfile.TemporaryDirectory() as root:
  path=pathlib.Path(root);conf=path/'config/dcc-proxy';conf.mkdir(parents=True)

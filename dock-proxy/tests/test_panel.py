@@ -15,8 +15,12 @@ class HTTP(http.server.BaseHTTPRequestHandler):
  def do_PUT(self):
   requests.append(('select',self.path,json.loads(self.rfile.read(int(self.headers['Content-Length'])))));self.send_response(204);self.end_headers()
 class Unix(socketserver.StreamRequestHandler):
+ running=False
  def handle(self):
-  cmd=json.loads(self.rfile.readline());requests.append(('service',cmd));response={'proxy':{'mode':'none'}} if cmd['action']=='restart-state' else {'message':'ok'};self.wfile.write(json.dumps(response).encode()+b'\n')
+  cmd=json.loads(self.rfile.readline());requests.append(('service',cmd));action=cmd['action']
+  if action=='start': Unix.running=True
+  elif action=='stop': Unix.running=False
+  response={'running':Unix.running,'message':'ok'};self.wfile.write(json.dumps(response).encode()+b'\n')
 with tempfile.TemporaryDirectory() as root:
  path=pathlib.Path(root);conf=path/'config/dcc-proxy';conf.mkdir(parents=True)
  http=http.server.ThreadingHTTPServer(('127.0.0.1',0),HTTP);unix=socketserver.UnixStreamServer(str(conf/'service.sock'),Unix)
@@ -27,5 +31,7 @@ with tempfile.TemporaryDirectory() as root:
  http.shutdown();unix.shutdown();assert result.returncode==0,result.returncode
  assert len([r for r in requests if r[0]=='delay'])==3,requests
  assert any(r[0]=='select' and r[2].get('name')=='节点二' for r in requests),requests
- assert any(r[0]=='service' and r[1].get('action')=='proxy' and r[1].get('mode')=='manual' and r[1].get('port')==16666 for r in requests),requests
- print('PASS group and single-node tests, selection and proxy switch against isolated fixtures')
+ assert any(r[0]=='service' and r[1].get('action')=='start' for r in requests),requests
+ assert any(r[0]=='service' and r[1].get('action')=='stop' for r in requests),requests
+ assert not any(r[0]=='service' and r[1].get('action')=='proxy' for r in requests),requests
+ print('PASS group and single-node tests, selection and core start/stop against isolated fixtures')

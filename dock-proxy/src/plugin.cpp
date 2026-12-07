@@ -66,7 +66,7 @@ public:
         setObjectName("dockProxyPanel"); setAttribute(Qt::WA_TranslucentBackground); setAutoFillBackground(false); setFixedWidth(360); resize(360, 500);
         auto *layout = new QVBoxLayout(this); layout->setContentsMargins(16,16,0,14); layout->setSpacing(10);
         auto *head = new QHBoxLayout; auto *title = new QLabel(QStringLiteral("代理")); QFont f=title->font(); f.setPointSize(14); f.setBold(true); title->setFont(f); head->addWidget(title); head->addStretch();
-        m_switch = new DSwitchButton; m_switch->setAccessibleName(QStringLiteral("系统代理开关")); head->addWidget(m_switch); layout->addLayout(head);
+        m_switch = new DSwitchButton; m_switch->setAccessibleName(QStringLiteral("代理服务开关")); head->addWidget(m_switch); layout->addLayout(head);
         m_status = new StatusLabel; m_status->setObjectName("proxyStatus"); m_status->setWordWrap(true); QFont statusFont=m_status->font(); if(statusFont.pointSizeF()>0)statusFont.setPointSizeF(qMax(8.0,statusFont.pointSizeF()-2.0)); m_status->setFont(statusFont); m_status->hide(); m_messageTimer=new QTimer(this); m_messageTimer->setSingleShot(true); connect(m_messageTimer,&QTimer::timeout,this,[this]{m_message.clear();renderStatus();});
         auto *scroll = new QScrollArea; scroll->setObjectName("proxyGroupsScroll"); scroll->verticalScrollBar()->setFixedWidth(2); setupTransientScrollbar(scroll->verticalScrollBar()); scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded); scroll->setFrameShape(QFrame::NoFrame); scroll->setWidgetResizable(true); scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); scroll->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false);
         m_content = new QWidget; m_content->setAutoFillBackground(false); m_groups = new QVBoxLayout(m_content); m_groups->setContentsMargins(0,0,0,0); m_groups->setSpacing(10); scroll->setWidget(m_content); m_content->setAutoFillBackground(false); layout->addWidget(scroll,1); layout->addWidget(m_status);
@@ -87,7 +87,7 @@ public:
         updateAppearance();
         auto *poll=new QTimer(this);poll->setInterval(3000);connect(poll,&QTimer::timeout,this,[this]{if(isVisible()){refreshService();if(!m_selecting)refreshProxies();}});poll->start();
         m_net.setProxy(QNetworkProxy::NoProxy);
-        connect(m_switch, &DSwitchButton::checkedChanged, this, [this](bool on) { if (m_updating || m_proxyBusy) return; ++m_serviceGeneration; m_proxyBusy=true; m_switch->setEnabled(false); if (!on) { setProxy(false, 0); return; } request("GET", "/configs", {}, [this](QJsonObject result, QString error) { int port=result["mixed-port"].toInt(); if (!error.isEmpty() || port < 1) { m_proxyBusy=false; showMessage(error.isEmpty() ? QStringLiteral("无法获取代理端口") : error); refresh(); return; } setProxy(true, port); }); });
+        connect(m_switch, &DSwitchButton::checkedChanged, this, [this](bool on) { if (m_updating || m_proxyBusy) return; ++m_serviceGeneration; m_proxyBusy=true; m_switch->setEnabled(false); setCoreRunning(on); });
     }
 protected:
     void showEvent(QShowEvent *e) override { QWidget::showEvent(e); updateAppearance(); refresh(); }
@@ -115,9 +115,17 @@ private:
         connect(socket,QOverload<QLocalSocket::LocalSocketError>::of(&QLocalSocket::error),this,[socket,finish](QLocalSocket::LocalSocketError){finish({},socket->errorString());});
         connect(socket,&QLocalSocket::connected,this,[socket,command] {socket->write(QJsonDocument(command).toJson(QJsonDocument::Compact)+'\n');});
         auto buffer=QSharedPointer<QByteArray>::create(); connect(socket,&QLocalSocket::readyRead,this,[socket,buffer,finish] { buffer->append(socket->readAll()); if(buffer->size()>1024*1024) { finish({},QStringLiteral("后台响应过大")); return; } int n=buffer->indexOf('\n'); if(n<0)return; auto doc=QJsonDocument::fromJson(buffer->left(n)); if(!doc.isObject()) {finish({},QStringLiteral("后台响应无效")); return;} auto obj=doc.object(); finish(obj,obj["error"].toString()); });
-        timer->start(20000); socket->connectToServer(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)+"/dcc-proxy/service.sock");
+        timer->start(command["action"].toString()=="start" || command["action"].toString()=="stop" ? 140000 : 20000); socket->connectToServer(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)+"/dcc-proxy/service.sock");
     }
-    void setProxy(bool on,int port) { service({{"action","proxy"},{"mode",on?"manual":"none"},{"port",port}},[this](QJsonObject result,QString error){m_proxyBusy=false;showMessage(error.isEmpty()?result["message"].toString():error); refresh();}); }
+    void setCoreRunning(bool on) {
+        service({{"action",on?"start":"stop"}}, [this,on](QJsonObject result,QString error) {
+            m_proxyBusy=false;
+            if(error.isEmpty() && (!result["running"].isBool() || result["running"].toBool()!=on)) error=QStringLiteral("代理服务状态未达到预期");
+            if(error.isEmpty()) { m_coreRunningKnown=true; m_coreRunning=on; if(!on)connectionStatus("core",{}); }
+            showMessage(error.isEmpty() ? (result["message"].toString().isEmpty() ? (on?QStringLiteral("代理服务已启动"):QStringLiteral("代理服务已停止")) : result["message"].toString()) : error);
+            refresh();
+        });
+    }
     void renderStatus() {
         QStringList errors;
         if(!m_serviceError.isEmpty()) errors << QStringLiteral("后台未连接：")+m_serviceError;
@@ -137,10 +145,12 @@ private:
         if(m_servicePolling)return;
         m_servicePolling=true;
         const auto generation=m_serviceGeneration;
-        service({{"action","restart-state"}},[this,generation](QJsonObject obj,QString error){
+        service({{"action","status"}},[this,generation](QJsonObject obj,QString error){
             m_servicePolling=false;
             if(generation!=m_serviceGeneration){refreshService();return;}
-            if(!m_proxyBusy){m_updating=true;m_switch->setChecked(error.isEmpty() && obj["proxy"].toObject()["mode"].toString()!="none");m_switch->setEnabled(error.isEmpty());m_updating=false;}
+            if(error.isEmpty() && !obj["running"].isBool()) error=QStringLiteral("后台状态响应无效");
+            if(error.isEmpty()){m_coreRunningKnown=true;m_coreRunning=obj["running"].toBool();if(!m_coreRunning)connectionStatus("core",{});}
+            if(!m_proxyBusy){m_updating=true;if(error.isEmpty())m_switch->setChecked(m_coreRunning);m_switch->setEnabled(error.isEmpty());m_updating=false;}
             connectionStatus("service",error);
         });
     }
@@ -160,7 +170,7 @@ private:
         });
         request("GET","/proxies",{},[this](QJsonObject result,QString error){
             m_refreshing=false;
-            if(!error.isEmpty()){connectionStatus("core",error);return;}
+            if(!error.isEmpty()){if(!m_coreRunningKnown || m_coreRunning)connectionStatus("core",error);return;}
             connectionStatus("core",{});
             m_proxyData=result["proxies"].toObject();
             for(auto it=m_providerNodes.begin();it!=m_providerNodes.end();++it)if(!m_proxyData.contains(it.key()))m_proxyData[it.key()]=it.value();
@@ -241,7 +251,7 @@ private:
     struct GroupCard {QFrame *frame; QPushButton *header; QLabel *route; QPushButton *test; QPushButton *automatic; Party::NodeList *nodes;};
     struct TestTask {QString name;QString provider;QString query;int timeout;};
     QMap<QString,GroupCard> m_cards;QStringList m_groupOrder;QMap<QString,bool> m_expanded;QJsonObject m_proxyData,m_providerNodes;QMap<QString,QString> m_providers,m_errors;QMap<QString,QPair<QDateTime,int>> m_results;QSet<QString> m_testing;QQueue<TestTask> m_testQueue;int m_activeTests=0,m_concurrency=50;bool m_refreshing=false,m_selecting=false;
-    std::function<void()> m_hideApplet; QNetworkAccessManager m_net; DSwitchButton *m_switch=nullptr; StatusLabel *m_status=nullptr; QWidget *m_content=nullptr; QVBoxLayout *m_groups=nullptr; bool m_updating=false,m_servicePolling=false,m_proxyBusy=false; quint64 m_serviceGeneration=0; QTimer *m_messageTimer=nullptr; QString m_message,m_serviceError,m_coreError;
+    std::function<void()> m_hideApplet; QNetworkAccessManager m_net; DSwitchButton *m_switch=nullptr; StatusLabel *m_status=nullptr; QWidget *m_content=nullptr; QVBoxLayout *m_groups=nullptr; bool m_updating=false,m_servicePolling=false,m_proxyBusy=false,m_coreRunningKnown=false,m_coreRunning=false; quint64 m_serviceGeneration=0; QTimer *m_messageTimer=nullptr; QString m_message,m_serviceError,m_coreError;
 };
 class ProxyIcon : public QWidget {
 public: ProxyIcon(){setFixedSize(16,16);setAccessibleName(QStringLiteral("代理"));}

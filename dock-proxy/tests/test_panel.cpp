@@ -49,7 +49,7 @@ int main(int argc,char **argv){
   if(!scroll || !status || status->isVisible() || scroll->verticalScrollBar()->width()!=2 || list->verticalScrollBar()->width()!=2 || list->gridSize().height()!=56 || scroll->verticalScrollBarPolicy()!=Qt::ScrollBarAsNeeded || list->verticalScrollBarPolicy()!=Qt::ScrollBarAsNeeded){fprintf(stderr,"layout geometry incorrect\n");app.exit(6);return;}
   QLabel *title=nullptr;QAbstractButton *proxySwitch=nullptr;
   for(auto *label:panel->findChildren<QLabel *>())if(label->text()==QStringLiteral("代理"))title=label;
-  for(auto *button:panel->findChildren<QAbstractButton *>())if(button->accessibleName()==QStringLiteral("系统代理开关"))proxySwitch=button;
+  for(auto *button:panel->findChildren<QAbstractButton *>())if(button->accessibleName()==QStringLiteral("代理服务开关"))proxySwitch=button;
   if(!title || !proxySwitch || scroll->y()-qMax(title->geometry().bottom(),proxySwitch->geometry().bottom())-1!=10){fprintf(stderr,"header spacing is not 10px\n");app.exit(7);return;}
   if(list->verticalScrollBar()->isVisible() || scroll->verticalScrollBar()->isVisible()){fprintf(stderr,"scrollbar visible without overflow\n");app.exit(8);return;}
   list->setFixedHeight(60); scroll->setFixedHeight(80);QTest::qWait(100);
@@ -77,7 +77,12 @@ int main(int argc,char **argv){
    if(list->item(0)->data(Qt::UserRole+3).toInt()!=123 || list->item(1)->data(Qt::UserRole+3).toInt()!=0){fprintf(stderr,"delay results incorrect\n");app.exit(5);return;}
    QRect status=list->visualItemRect(list->item(0));QTest::mouseClick(list->viewport(),Qt::LeftButton,Qt::NoModifier,QPoint(status.right()-30,status.top()+37));
    QTest::mouseClick(list->viewport(),Qt::LeftButton,Qt::NoModifier,list->visualItemRect(list->item(1)).topLeft()+QPoint(25,22));
-   for(auto *b:panel->findChildren<QAbstractButton *>())if(b->accessibleName()==QStringLiteral("系统代理开关")){b->click();break;}
+   for(auto *b:panel->findChildren<QAbstractButton *>())if(b->accessibleName()==QStringLiteral("代理服务开关")){
+    b->click();
+    QTimer::singleShot(350,b,[b]{ if(!b->isChecked() || !b->isEnabled()) { fprintf(stderr,"start state was not reflected\n"); qApp->exit(17); return; } b->click(); });
+    QTimer::singleShot(750,b,[b]{ if(b->isChecked() || !b->isEnabled()) { fprintf(stderr,"stop state was not reflected\n"); qApp->exit(18); } });
+    break;
+   }
   });
  });
  QTimer::singleShot(4500,&app,&QCoreApplication::quit);int code=app.exec();if(code==0)puts("PASS node cards, immediate spinner, mixed delay results and interaction");return code;
