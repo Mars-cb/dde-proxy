@@ -28,6 +28,9 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QPainter>
+#include <QProcess>
+#include <QFileInfo>
+#include <QCoreApplication>
 #include <QScrollArea>
 #include <QShowEvent>
 #include <QStandardPaths>
@@ -109,21 +112,56 @@ private:
         auto *reply=m_net.sendCustomRequest(req,method,body.isEmpty()?QByteArray():QJsonDocument(body).toJson(QJsonDocument::Compact)); QTimer::singleShot(timeoutMs,reply,&QNetworkReply::abort);
         connect(reply,&QNetworkReply::finished,this,[reply,done] { auto bytes=reply->readAll(); auto doc=QJsonDocument::fromJson(bytes); auto code=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(); QString error; if (reply->error()!=QNetworkReply::NoError || code<200 || code>=300) { error=doc.object()["message"].toString(); if(error.isEmpty()) error=reply->errorString(); } else if(!bytes.isEmpty() && !doc.isObject()) error=QStringLiteral("控制器响应无效"); reply->deleteLater(); done(doc.object(),error); });
     }
+    QString dataRoot() const {
+        const auto override=qgetenv("DCC_PROXY_DATA_DIR");
+        return override.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)+"/dcc-proxy":QString::fromLocal8Bit(override);
+    }
+    bool localController() const {
+        QFile file(dataRoot()+"/settings.json");
+        if(!file.open(QIODevice::ReadOnly))return false;
+        const auto settings=QJsonDocument::fromJson(file.readAll()).object();
+        const QUrl url(settings.value("endpoint").toString("http://127.0.0.1:19999"));
+        return url.scheme()=="http" && QStringList{"127.0.0.1","localhost","::1"}.contains(url.host());
+    }
     void service(const QJsonObject &command, Done done) {
         auto *socket=new QLocalSocket(this); auto *timer=new QTimer(socket); timer->setSingleShot(true); auto completed=QSharedPointer<bool>::create(false); auto finish=[socket,done,completed](QJsonObject obj,QString error) { if (*completed) return; *completed=true; socket->disconnectFromServer(); socket->deleteLater(); done(obj,error); };
         connect(timer,&QTimer::timeout,this,[finish] { finish({},QStringLiteral("后台响应超时")); });
         connect(socket,QOverload<QLocalSocket::LocalSocketError>::of(&QLocalSocket::error),this,[socket,finish](QLocalSocket::LocalSocketError){finish({},socket->errorString());});
         connect(socket,&QLocalSocket::connected,this,[socket,command] {socket->write(QJsonDocument(command).toJson(QJsonDocument::Compact)+'\n');});
         auto buffer=QSharedPointer<QByteArray>::create(); connect(socket,&QLocalSocket::readyRead,this,[socket,buffer,finish] { buffer->append(socket->readAll()); if(buffer->size()>1024*1024) { finish({},QStringLiteral("后台响应过大")); return; } int n=buffer->indexOf('\n'); if(n<0)return; auto doc=QJsonDocument::fromJson(buffer->left(n)); if(!doc.isObject()) {finish({},QStringLiteral("后台响应无效")); return;} auto obj=doc.object(); finish(obj,obj["error"].toString()); });
-        timer->start(command["action"].toString()=="start" || command["action"].toString()=="stop" ? 140000 : 20000); socket->connectToServer(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)+"/dcc-proxy/service.sock");
+        timer->start(command["action"].toString()=="start" || command["action"].toString()=="stop" ? 140000 : 20000); socket->connectToServer(dataRoot()+"/service.sock");
+    }
+    void launchBackground(Done done) {
+        auto launch=[this,done](bool managed) {
+            if(!managed) {
+                const QString sibling=QCoreApplication::applicationDirPath()+"/dde-mihomo-daemon";
+                const QString executable=QFileInfo::exists(sibling)?sibling:"/usr/lib/dcc-proxy/dde-mihomo-daemon";
+                if(!QProcess::startDetached(executable,{"--daemon"},dataRoot())) {done({},QStringLiteral("无法启动 dde-mihomo-daemon"));return;}
+            }
+            QTimer::singleShot(800,this,[this,done] {service({{"action","start"}},done);});
+        };
+        if(qEnvironmentVariableIsSet("DCC_PROXY_DATA_DIR")){launch(false);return;}
+        auto *process=new QProcess(this); auto completed=QSharedPointer<bool>::create(false);
+        auto finish=[process,completed,launch](bool ok) {if(*completed)return;*completed=true;process->deleteLater();launch(ok);};
+        connect(process,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),this,[finish](int code,QProcess::ExitStatus status){finish(code==0 && status==QProcess::NormalExit);});
+        connect(process,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError error){if(error==QProcess::FailedToStart)finish(false);});
+        QTimer::singleShot(4000,process,[process]{if(process->state()!=QProcess::NotRunning)process->kill();});
+        process->start("systemctl",{"--user","start","dde-mihomo-daemon.service"});
     }
     void setCoreRunning(bool on) {
-        service({{"action",on?"start":"stop"}}, [this,on](QJsonObject result,QString error) {
+        auto done=[this,on](QJsonObject result,QString error) {
             m_proxyBusy=false;
             if(error.isEmpty() && (!result["running"].isBool() || result["running"].toBool()!=on)) error=QStringLiteral("代理服务状态未达到预期");
             if(error.isEmpty()) { m_coreRunningKnown=true; m_coreRunning=on; if(!on)connectionStatus("core",{}); }
+            else { m_updating=true; m_switch->setChecked(!on); m_updating=false; }
             showMessage(error.isEmpty() ? (result["message"].toString().isEmpty() ? (on?QStringLiteral("代理服务已启动"):QStringLiteral("代理服务已停止")) : result["message"].toString()) : error);
             refresh();
+        };
+        if(!localController()){done({},QStringLiteral("远程控制器模式下不能操作本机代理服务"));return;}
+        service({{"action","status"}},[this,on,done](QJsonObject state,QString error) {
+            if(error.isEmpty() || state.contains("running")){service({{"action",on?"start":"stop"}},done);return;}
+            if(!on){done({},QStringLiteral("后台未连接，无法确认内核是否已停止"));return;}
+            launchBackground(done);
         });
     }
     void renderStatus() {
@@ -150,7 +188,7 @@ private:
             if(generation!=m_serviceGeneration){refreshService();return;}
             if(error.isEmpty() && !obj["running"].isBool()) error=QStringLiteral("后台状态响应无效");
             if(error.isEmpty()){m_coreRunningKnown=true;m_coreRunning=obj["running"].toBool();if(!m_coreRunning)connectionStatus("core",{});}
-            if(!m_proxyBusy){m_updating=true;if(error.isEmpty())m_switch->setChecked(m_coreRunning);m_switch->setEnabled(error.isEmpty());m_updating=false;}
+            if(!m_proxyBusy){m_updating=true;if(error.isEmpty())m_switch->setChecked(m_coreRunning);m_switch->setEnabled(localController() && (error.isEmpty() || !m_coreRunningKnown || !m_coreRunning));m_updating=false;}
             connectionStatus("service",error);
         });
     }
