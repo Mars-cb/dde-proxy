@@ -1,0 +1,11 @@
+--- a/plugins/dcc-dock-plugin/module_widget.cpp
++++ b/plugins/dcc-dock-plugin/module_widget.cpp
+@@ -475,7 +475,7 @@
+         item->setActionList(Qt::Edge::LeftEdge, {leftAction});
+ 
+         auto rightAction = new DViewItemAction(Qt::AlignVCenter, size, size, true);
+-        bool visible = plugin->loaded;
++        bool visible = (plugin->flags & Dock::Type_Tray) ? m_dockInter->getPluginVisible(displayName) : plugin->loaded;
+         auto checkStatus = visible ? DStyle::SP_IndicatorChecked : DStyle::SP_IndicatorUnchecked ;
+         auto checkIcon = qobject_cast<DStyle *>(style())->standardIcon(checkStatus);
+         rightAction->setIcon(checkIcon);
