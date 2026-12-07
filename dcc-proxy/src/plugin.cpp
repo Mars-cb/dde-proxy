@@ -20,6 +20,7 @@
 Q_DECLARE_METATYPE(QMargins)
 void ProxyPlugin::initialize()
 {
+    if (m_visibilityConfig) return;
     auto *config = Dtk::Core::DConfig::create("org.deepin.dde.proxy", "org.deepin.dde.proxy", QString(), this);
     m_visibilityConfig = config;
     connect(config, &Dtk::Core::DConfig::valueChanged, this, [this](const QString &key) { if (key == "showModule") applyVisibility(); });
@@ -51,6 +52,7 @@ void ProxyPlugin::preserveAutostart()
 void ProxyPlugin::preInitialize(bool sync, DCC_NAMESPACE::FrameProxyInterface::PushType type)
 {
     Q_UNUSED(sync) Q_UNUSED(type)
+    initialize();
     addChildPageTrans(); initSearchData();
 }
 QIcon ProxyPlugin::icon() const

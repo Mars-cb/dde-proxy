@@ -81,7 +81,7 @@ int main(int argc, char **argv)
     }
     SmokeFrame frame;
     frame.host.resize(1000, 700); frame.host.show();
-    plugin->setFrameProxy(&frame); plugin->preInitialize(); plugin->initialize();
+    plugin->setFrameProxy(&frame); plugin->preInitialize();
     auto *config = loader.instance()->findChild<Dtk::Core::DConfig *>();
     if (!config || !config->isValid()) { qCritical() << "DConfig metadata not loaded"; return 1; }
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
