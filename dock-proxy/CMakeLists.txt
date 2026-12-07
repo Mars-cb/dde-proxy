@@ -18,6 +18,7 @@ add_library(dock-proxy MODULE src/plugin.cpp src/plugin.h src/nodelist.cpp src/n
 target_include_directories(dock-proxy PRIVATE ${DOCK_INCLUDE_DIR})
 target_link_libraries(dock-proxy PRIVATE Qt5::Widgets Qt5::Network Qt5::DBus ${DtkWidget_LIBRARIES} yaml-cpp)
 install(TARGETS dock-proxy LIBRARY DESTINATION lib/dde-dock/plugins)
+install(FILES src/dock-proxy.svg DESTINATION share/dde-dock/icons/dcc-setting)
 install(FILES src/flags/LICENSE DESTINATION share/doc/dock-proxy RENAME flag-icons-LICENSE)
 install(FILES third_party/yaml-cpp/LICENSE DESTINATION share/doc/dock-proxy RENAME yaml-cpp-LICENSE)
 install(FILES LICENSE DESTINATION share/doc/dock-proxy)

@@ -18,6 +18,7 @@ root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 dpkg-deb -x "$package" "$root"
 plugin="$root/usr/lib/dde-dock/plugins/libdock-proxy.so"
 test -f "$plugin"
+test -f "$root/usr/share/dde-dock/icons/dcc-setting/dock-proxy.svg"
 python3 tests/test_panel.py build-ci/dock-proxy-panel-test "$plugin"
 readelf -h "$plugin" | grep -F "$(if [ "$arch" = amd64 ]; then echo 'Advanced Micro Devices X86-64'; else echo AArch64; fi)"
 python3 - "$plugin" <<'PY'
