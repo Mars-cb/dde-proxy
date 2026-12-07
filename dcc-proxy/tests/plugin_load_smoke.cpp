@@ -54,6 +54,11 @@ int main(int argc, char **argv)
     if (argc != 2) return 2;
     const auto metadataDir = temporary.path() + "/usr/share/dsg/configs/org.deepin.dde.proxy";
     if (!QDir().mkpath(metadataDir) || !QFile::copy(QStringLiteral(PARTY_TEST_DCONFIG), metadataDir + "/org.deepin.dde.proxy.json")) return 2;
+    QFile metadata(metadataDir + "/org.deepin.dde.proxy.json");
+    if (!metadata.open(QIODevice::ReadOnly)) return 2;
+    auto metadataBytes = metadata.readAll(); metadata.close(); metadataBytes.replace("\"value\":true", "\"value\":false");
+    if (!metadata.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 2;
+    metadata.write(metadataBytes); metadata.close();
     qputenv("DSG_DCONFIG_BACKEND_TYPE", "FileBackend");
     qputenv("DSG_DCONFIG_FILE_BACKEND_LOCAL_PREFIX", temporary.path().toUtf8());
     qputenv("DCC_PROXY_DATA_DIR", temporary.path().toUtf8());
@@ -84,6 +89,7 @@ int main(int argc, char **argv)
     plugin->setFrameProxy(&frame); plugin->preInitialize();
     auto *config = loader.instance()->findChild<Dtk::Core::DConfig *>();
     if (!config || !config->isValid()) { qCritical() << "DConfig metadata not loaded"; return 1; }
+    if (frame.visible || !plugin->deviceUnavailabel()) { qCritical() << "Initially hidden module was exposed before event processing"; return 1; }
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     config->setValue("showModule", false); QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     if (frame.visible) { qCritical() << "DConfig did not hide module"; return 1; }
@@ -94,7 +100,7 @@ int main(int argc, char **argv)
     }
     if (!autostart || !QFileInfo(temporary.path() + "/xdg/systemd/user/default.target.wants/dde-mihomo-daemon.service").isSymLink()) { qCritical() << "Running proxy autostart was not preserved"; return 1; }
     config->setValue("showModule", true); QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    if (!frame.visible || frame.visibilityChanges < 2) { qCritical() << "DConfig did not show module"; return 1; }
+    if (!frame.visible || plugin->deviceUnavailabel() || frame.visibilityChanges < 2) { qCritical() << "DConfig did not show module"; return 1; }
     plugin->active();
     auto *navigation = frame.host.findChild<QAbstractItemView *>("proxy-secondary-pages");
     if (!navigation || navigation->model()->rowCount() != 11 || !frame.host.findChild<QWidget *>("dcc-proxy-panel")) {

@@ -24,12 +24,13 @@ void ProxyPlugin::initialize()
     auto *config = Dtk::Core::DConfig::create("org.deepin.dde.proxy", "org.deepin.dde.proxy", QString(), this);
     m_visibilityConfig = config;
     connect(config, &Dtk::Core::DConfig::valueChanged, this, [this](const QString &key) { if (key == "showModule") applyVisibility(); });
-    QTimer::singleShot(0, this, [this] { applyVisibility(); });
+    applyVisibility();
 }
 void ProxyPlugin::applyVisibility()
 {
     auto *config = qobject_cast<Dtk::Core::DConfig *>(m_visibilityConfig);
     const bool visible = !config || !config->isValid() || config->value("showModule", true).toBool();
+    setDeviceUnavailabel(!visible);
     if (m_frameProxy) m_frameProxy->setModuleVisible(this, visible);
     if (!visible) preserveAutostart();
 }
