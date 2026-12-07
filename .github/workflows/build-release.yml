@@ -1,0 +1,102 @@
+name: Build and release proxy packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: version
+        working-directory: dcc-proxy
+        run: python3 ci/version.py --ref "$GITHUB_REF" --run-number "$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT"
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [dcc-proxy, dock-proxy]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: ./${{ matrix.component }}/ci
+          load: true
+          tags: dde-proxy-builder:ci
+          cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}-${{ matrix.arch }}
+      - name: Build and test Debian package
+        env:
+          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          set -o pipefail
+          if [ "$COMPONENT" = dcc-proxy ]; then script=ci/build-package.sh; else script=ci/build.sh; fi
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp/ci-home -e GITHUB_SHA -e PACKAGE_VERSION -e DCC_PROXY_PACKAGE_VERSION="$PACKAGE_VERSION" \
+            -v "$GITHUB_WORKSPACE/$COMPONENT:/project" -w /project dde-proxy-builder:ci bash "$script"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ matrix.component }}-${{ matrix.arch }}
+          path: ${{ matrix.component }}/dist/*.deb
+          if-no-files-found: error
+  release:
+    needs: [version, build]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: artifacts
+      - name: Verify and publish both packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.release_tag }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          mkdir release-assets
+          for component in dcc-proxy dock-proxy; do
+            for arch in amd64 arm64; do
+              mapfile -t packages < <(find "artifacts/$component-$arch" -maxdepth 1 -name '*.deb')
+              test "${#packages[@]}" -eq 1
+              test "$(dpkg-deb -f "${packages[0]}" Package)" = "$component"
+              test "$(dpkg-deb -f "${packages[0]}" Architecture)" = "$arch"
+              test "$(dpkg-deb -f "${packages[0]}" Version)" = "$VERSION"
+              cp "${packages[0]}" "release-assets/${component}_${VERSION//\~/.}_${arch}.deb"
+            done
+          done
+          (cd release-assets && sha256sum *.deb > SHA256SUMS)
+          opts=(--target "$GITHUB_SHA" --title "dde-proxy $VERSION" --notes 'UOS 20 / Qt 5.11: install dcc-proxy first, then dock-proxy.')
+          if [ "$PRERELEASE" = true ]; then opts+=(--prerelease --latest=false); else opts+=(--latest); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            target=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
+            [[ "$target" == "$GITHUB_SHA" || "$target" == "$GITHUB_REF_NAME" ]]
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" "${opts[@]}" release-assets/*
+          fi

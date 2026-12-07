@@ -1,0 +1,136 @@
+dcc-proxy (0.1.12) UNRELEASED; urgency=medium
+
+  * Retry subscription downloads through local and system proxies.
+  * Retry HTTP 403 with a compatible default User-Agent.
+  * Retry and verify build-time geodata downloads with configurable timeouts.
+
+ -- 吴博文 <ut000168@uos>  Tue, 20 Oct 2026 10:24:56 +0800
+
+dcc-proxy (0.1.11) unstable; urgency=medium
+
+  * Restart both the daemon and Mihomo from the overview service restart button.
+  * Validate before shutdown, retain proxy mode and recover the previous runtime.
+  * Support systemd and manual startup, including an older running daemon.
+  * Replace horizontal tabs with native control-center secondary navigation.
+  * Remove menu tooltips and bundle settings, subscription and TUN icons.
+  * Keep provider rows stable during polling and scope notifications per page.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Mon, 19 Oct 2026 14:00:00 +0800
+
+dcc-proxy (0.1.10) unstable; urgency=medium
+
+  * Validate complete staged configurations before saving and preserve rollback data.
+  * Recover the last working runtime after startup failures and bounded crashes.
+  * Preserve running cores and manual/PAC/off state across subscription updates.
+  * Persist scoped rules and ordered YAML/JavaScript overrides independently.
+  * Restore exact managed backup contents and verify orphan process identities.
+  * Separate remote API controls from local core and desktop proxy management.
+  * Add read-only diagnostics, structured settings and existing Sub-Store management.
+  * Import VMess, SSR, legacy SS and mapped WS/gRPC/H2/HTTP transports.
+  * Allow parallel node-test clicks with independent request options and results.
+  * Display frontend/backend versions without restarting an active proxy on upgrade.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Mon, 19 Oct 2026 13:30:00 +0800
+
+dcc-proxy (0.1.9) unstable; urgency=medium
+
+  * Import AnyTLS share links from plain and Base64 URI subscriptions.
+  * Preserve AnyTLS credentials and TLS settings and label preview nodes.
+  * Cover mixed Hysteria2/AnyTLS imports with real-core config validation.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Mon, 19 Oct 2026 10:00:00 +0800
+
+dcc-proxy (0.1.8) unstable; urgency=medium
+
+  * Run the bundled Mihomo core as root by default on install and upgrade.
+  * Keep the background daemon and control center under the desktop user.
+  * Verify the bundled core's effective UID and expose it in daemon status.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 20:00:00 +0800
+
+dcc-proxy (0.1.7) unstable; urgency=medium
+
+  * Display subscription policy groups as collapsible native node grids.
+  * Show routing chains from the matched policy to the actual outbound node.
+  * Add website rules with automatic domain/IP parsing and current policy.
+  * Validate override conflicts and preserve the previous profile on failure.
+  * Align the bundled official Mihomo core with Clash Party v1.19.16.
+  * Refresh mismatched core caches safely and build with 12 jobs by default.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 18:30:00 +0800
+
+dcc-proxy (0.1.6) unstable; urgency=medium
+
+  * Set the default controller port to 19999 and mixed proxy port to 16666.
+  * Update new/imported profile defaults, UI hints and regression expectations.
+  * Preserve explicitly configured ports until changed by the user.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 16:30:00 +0800
+
+dcc-proxy (0.1.5) unstable; urgency=medium
+
+  * Support Array.includes in JavaScript overrides on the system Qt 5.11 engine.
+  * Report script exceptions with their actual cause and source line.
+  * Pass the subscription name to main(config, profileName).
+  * Preserve plain JSON objects and validate synchronous configuration results.
+  * Add mixed, HTTP, SOCKS, redirection and TProxy port controls with rollback.
+  * Synchronize owned manual/PAC proxies and reject TCP/UDP listener conflicts.
+  * Use neutral subscription/resource User-Agent defaults.
+  * Bound and scroll long messages without compressing the page controls.
+  * Explain advanced configuration editors and provide validated YAML examples.
+  * Show recent backend logs and report/reconnect live log streams.
+  * Add the native password visibility toggle for the API secret.
+  * Expand page actions, HTTPS backup and real-core log regression coverage.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 15:00:00 +0800
+
+dcc-proxy (0.1.4) unstable; urgency=medium
+
+  * Show imported subscription nodes without a running core or system proxy.
+  * Bundle verified official GeoIP MMDB, GeoIP.dat, GeoSite.dat and ASN data.
+  * Seed private kernel data from the deb without first-run downloads.
+  * Preserve usable user databases and back up interrupted downloads.
+  * Provide a default mixed listener when full YAML subscriptions omit one.
+  * Wait for the mixed listener even when automatic system proxy is disabled.
+  * Keep base geodata automatic updates disabled unless explicitly overridden.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 13:35:00 +0800
+
+dcc-proxy (0.1.3) unstable; urgency=medium
+
+  * Check the running kernel's CAP_NET_ADMIN instead of only its file mode.
+  * Restart an unprivileged core once after TUN authorization; retain hot
+    reload when the running process already has the required capability.
+  * Cover first authorization followed by a real TUN enable in isolation.
+  * Preserve an existing administrator TUN grant when upgrading the core.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 12:55:00 +0800
+
+dcc-proxy (0.1.2) unstable; urgency=medium
+
+  * Replace separate start/stop buttons with the native Dtk switch.
+  * Keep the TUN switch and settings on the dedicated virtual interface page.
+  * Keep overview status and statistics stable across asynchronous refreshes.
+  * Match Clash Party TUN defaults, forms, authorization and DNS coupling.
+  * Validate and hot reload TUN settings, report failures and roll back safely.
+  * Identify invalid Linux proxy bypass entries without losing user input.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 12:45:00 +0800
+
+dcc-proxy (0.1.1) unstable; urgency=medium
+
+  * Match Clash Party unified delay, test URL selection, timeout and concurrency.
+  * Use provider-specific health checks and preserve incremental node updates.
+  * Start the first imported subscription when no active profile exists.
+  * Reject occupied mixed ports before replacing a working core.
+  * Allow initial geodata downloads to finish during configuration validation.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 11:35:00 +0800
+
+dcc-proxy (0.1.0) unstable; urgency=medium
+
+  * Package the native control center plugin and independent background service.
+  * Bundle the verified official Mihomo core matching the package architecture.
+  * Support dpkg-buildpackage alongside the existing CPack build script.
+
+ -- DCC Proxy maintainers <Mars-cb@users.noreply.github.com>  Fri, 16 Oct 2026 10:45:00 +0800

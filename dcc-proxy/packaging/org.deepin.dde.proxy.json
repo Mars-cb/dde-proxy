@@ -1,0 +1,1 @@
+{"magic":"dsg.config.meta","version":"1.0","contents":{"showModule":{"value":true,"serial":0,"flags":["global"],"name":"Show proxy module","name[zh_CN]":"显示代理模块","description":"Show proxy in Control Center","permissions":"readwrite","visibility":"public"}}}
